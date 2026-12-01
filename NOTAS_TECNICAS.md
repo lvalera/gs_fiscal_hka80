@@ -146,6 +146,29 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6c. Reportes X/Z y reimpresión (15.0.1.2.0, 2026-12-01)
+
+Pasarela:
+- `POST /report {"tipo": "X"|"Z", "confirmar": true}` (Z exige `confirmar`) → `data.contador_z` (de S1).
+- `POST /reprint {"tipo": "factura"|"nota_credito"|"z"|"x", "desde", "hasta"?}` → comandos `RF`/`RC`/`RZ`/`RX`
+  + 7 + 7 dígitos (manual, Tabla 39). Es una **copia** de la memoria de auditoría, no un documento fiscal
+  nuevo. Máximo 50 por vez. Número inexistente → NAK de la impresora.
+- `commands.imprimir_reporte` / `reimprimir_documentos` (vía `_operacion`: revisa estado, anula documento
+  abierto, espera hasta 180 s a que termine). `/status` agrega `ultima_z` y `ultima_factura`.
+- GUI, pestaña Reportes: "Reimpresión de Facturas y Notas de Crédito (copia)".
+
+Odoo:
+- Menú Fiscal HKA80 (icono propio, grupo Facturación): Operaciones > Consultar Estatus, Reimprimir documento;
+  Reportes > Reporte X, Reporte Z (cierre diario); Configuración (solo administradores).
+- Grupo **"Cierre diario (Reporte Z)"** (`gs_fiscal_hka80.group_fiscal_reporte_z`, categoría "Impresora
+  fiscal"): solo sus miembros ven y pueden emitir el Z; al instalar se asigna al usuario admin. El asistente
+  exige además marcar la confirmación.
+- Botón "Reimprimir copia fiscal" en facturas/NC con nº fiscal (abre el asistente con el número y deja
+  constancia en el chatter). Asistentes accesibles a `account.group_account_invoice`.
+- `fiscal.printer.service.print_report` / `reprint` (timeout 240 s); si la pasarela es vieja (404) pide actualizar el exe.
+- Migración 15.0.1.2.0: quita `noupdate` de los menús (antes no se actualizaban).
+- Icono: `static/description/icon.png` (256 px, misma línea que gs_backup y gs_tablero_financiero).
+
 ## 6b. Cambios del 2026-12-01 (críticos)
 
 Pasarela (`commands.emitir_documento`, `communication.py`, `web_server.py`):

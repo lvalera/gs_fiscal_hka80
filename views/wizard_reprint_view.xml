@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_gs_fiscal_printer_reprint_wizard_form" model="ir.ui.view">
+        <field name="name">gs.fiscal.printer.reprint.wizard.form</field>
+        <field name="model">gs.fiscal.printer.reprint.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reimprimir documento fiscal">
+                <div class="alert alert-info" role="alert">
+                    Imprime una <strong>copia</strong> desde la memoria de la impresora fiscal.
+                    No emite un documento fiscal nuevo. Máximo 50 documentos por vez.
+                </div>
+                <group>
+                    <group>
+                        <field name="move_id" attrs="{'invisible': [('move_id', '=', False)]}" />
+                        <field name="tipo" />
+                        <field name="desde" />
+                        <field name="hasta" />
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_reprint" string="Reimprimir" type="object" class="btn-primary" />
+                    <button string="Cancelar" class="btn-secondary" special="cancel" />
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_gs_fiscal_printer_reprint_wizard" model="ir.actions.act_window">
+        <field name="name">Reimprimir documento fiscal</field>
+        <field name="res_model">gs.fiscal.printer.reprint.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="menu_gs_fiscal_printer_reprint_wizard"
+        parent="gs_fiscal_hka80_menu_operations"
+        name="Reimprimir documento"
+        action="action_gs_fiscal_printer_reprint_wizard"
+        sequence="20" />
+</odoo>

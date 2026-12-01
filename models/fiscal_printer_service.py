@@ -16,9 +16,13 @@ class FiscalPrinterService(models.AbstractModel):
         "status": "/status",
         "invoice": "/invoice",
         "credit_note": "/credit_note",
+        "report": "/report",
+        "reprint": "/reprint",
     }
 
     DEFAULT_TIMEOUT = 10
+    # Reportes Z y reimpresiones pueden tardar: la pasarela espera hasta 180 s a que terminen.
+    REPORT_TIMEOUT = 240
 
     @api.model
     def _normalize_base(self, raw_url: str) -> str:
@@ -111,6 +115,8 @@ class FiscalPrinterService(models.AbstractModel):
             data = response.get("data") or {}
             if isinstance(data, dict):
                 estado = data.get("estado") or data.get("status") or "Desconocido"
+                if data.get("error") and data.get("error") != "Ningún error":
+                    estado = "%s / %s" % (estado, data["error"])
                 ultima_z = data.get("ultima_z") or data.get("last_z") or "-"
                 summary = f"Estado: {estado} | Última Z: {ultima_z}"
             else:
@@ -120,3 +126,41 @@ class FiscalPrinterService(models.AbstractModel):
 
         response["status_summary"] = summary
         return response
+
+    @api.model
+    def _post_operacion(self, key, payload, company=None):
+        """POST a la pasarela; devuelve (mensaje, data) o lanza UserError con el motivo."""
+        url = self._build_endpoint_url(key, company=company)
+        resp = self._http_request("POST", url, payload=payload, timeout=self.REPORT_TIMEOUT)
+        data = resp.get("data") if isinstance(resp.get("data"), dict) else {}
+        mensaje = data.get("message") or resp.get("raw_text") or resp.get("error") or ""
+        if not resp["ok"] or data.get("status") != "success":
+            if resp.get("http_code") is None:
+                raise UserError(
+                    "No se pudo conectar con el servicio de la impresora fiscal. Verifique que el "
+                    "programa esté abierto y con la impresora conectada.\n\n%s" % (resp.get("error") or "")
+                )
+            if resp.get("http_code") == 404:
+                raise UserError(
+                    "La pasarela de la impresora fiscal es una versión anterior y no tiene esta "
+                    "función. Actualice FiscalHKA80.exe en la caja."
+                )
+            raise UserError("La impresora fiscal no completó la operación.\n\n%s" % mensaje)
+        return mensaje, data.get("data") or {}
+
+    @api.model
+    def print_report(self, tipo, company=None):
+        """Imprime el Reporte X o Z. Z = cierre diario (requiere confirmación en la pasarela)."""
+        tipo = (tipo or "").upper()
+        payload = {"tipo": tipo}
+        if tipo == "Z":
+            payload["confirmar"] = True
+        return self._post_operacion("report", payload, company=company)
+
+    @api.model
+    def reprint(self, tipo, desde, hasta=None, company=None):
+        """Copia de documentos desde la memoria de auditoría (tipo: factura | nota_credito)."""
+        payload = {"tipo": tipo, "desde": desde}
+        if hasta:
+            payload["hasta"] = hasta
+        return self._post_operacion("reprint", payload, company=company)

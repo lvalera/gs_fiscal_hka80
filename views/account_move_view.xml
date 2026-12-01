@@ -8,6 +8,7 @@
             <field name="arch" type="xml">
                 <xpath expr="//header" position="inside">
                     <field name="gs_fiscal_impresa" invisible="1" />
+                    <field name="gs_fiscal_numero" invisible="1" />
                     <button name="action_send_to_fiscal_printer"
                         string="Enviar a Impresora Fiscal"
                         type="object"
@@ -15,6 +16,12 @@
                         attrs="{'invisible': ['|', '|', ('state', '!=', 'posted'),
                                 ('move_type', 'not in', ('out_invoice', 'out_refund')),
                                 ('gs_fiscal_impresa', '=', True)]}" />
+                    <button name="%(action_gs_fiscal_printer_reprint_wizard)d"
+                        string="Reimprimir copia fiscal"
+                        type="action"
+                        groups="account.group_account_invoice"
+                        attrs="{'invisible': ['|', ('gs_fiscal_impresa', '=', False),
+                                ('gs_fiscal_numero', '=', False)]}" />
                     <button name="action_gs_fiscal_desmarcar"
                         string="Desmarcar impresión fiscal"
                         type="object"
