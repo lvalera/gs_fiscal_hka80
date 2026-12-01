@@ -175,9 +175,15 @@ Módulo 15.0.1.1.0:
 - Migración: marca como impresas las facturas con el mensaje de éxito en el chatter (4.685 en la copia Inhogar2026).
 - Lista de facturas: columna opcional Nº fiscal y filtro "Sin imprimir en máquina fiscal".
 
-Pendientes de decisión: pagos/IGTF (cierre fijo `101`), cupones como descuento fiscal, diferencias de
-céntimos (precio unitario redondeado a 2 decimales × cantidad vs. subtotal de Odoo), serial de la compañía
-(`1907018689`) distinto del de la licencia (`Z7C7018689`).
+Decisiones de Leonardo (2026-12-01):
+- **Renglones negativos (cupones "DESCUENTO CUPON 10")**: Odoo muestra el error y NO envía la factura a
+  la pasarela (la validación ocurre antes del POST). No convertirlos en descuento fiscal.
+- **Pagos/IGTF**: se mantiene el cierre fijo `101` (Efectivo 1) por ahora.
+- **Céntimos**: se acepta la diferencia de 1–2 céntimos (precio unitario redondeado a 2 decimales ×
+  cantidad vs. subtotal de Odoo). No cuadrar con S2 por ahora.
+
+Pendiente de confirmar: serial de la compañía (`1907018689`) distinto del de la licencia (`Z7C7018689`);
+es el que se imprime como serial de la factura afectada en las NC.
 
 ## 7. Problemas detectados (para priorizar)
 
