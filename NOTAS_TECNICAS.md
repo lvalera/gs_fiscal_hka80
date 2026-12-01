@@ -97,8 +97,10 @@ El exe busca `license.key` y `allowed_serials.json` en el **directorio de trabaj
 
 ### Licencia
 Al conectar: comando `S1`, se busca el serial con la regex `\b[A-Z][A-Z0-9]{9}\b` (p. ej. `Z7C7043207`)
-y se compara con el serial descifrado de `license.key`. ⚠️ La clave maestra va dentro del exe del
-cliente: cualquiera que lo descompile puede generar licencias. No subir `security.py` a un repo público.
+y se compara con el serial descifrado de `license.key`. La clave maestra está en `clave_maestra.py`
+(**no versionado**, en `.gitignore`; plantilla `clave_maestra.ejemplo.py`); `security.py` la importa.
+Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar copia fuera de la PC.
+⚠️ PyInstaller la mete en el exe del cliente: quien lo descompile puede generar licencias.
 
 ## 5. Protocolo HKA80 (resumen del manual, lo que necesitamos)
 
