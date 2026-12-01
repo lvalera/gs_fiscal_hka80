@@ -122,7 +122,17 @@ class FiscalPrinterService(models.AbstractModel):
             else:
                 summary = "Respuesta no JSON legible."
         else:
-            summary = f"Error: {response.get('error') or 'Desconocido'}"
+            data = response.get("data") if isinstance(response.get("data"), dict) else {}
+            if data.get("message"):
+                # La pasarela respondió (p. ej. 503: abierta pero sin impresora): mostrar su explicación.
+                summary = f"Error: {data['message']}"
+            elif response.get("http_code") is None:
+                summary = (
+                    "Error: no se pudo conectar con la pasarela. Verifique que esté abierta en la caja "
+                    "y que la URL configurada sea la que muestra la pasarela."
+                )
+            else:
+                summary = f"Error: {response.get('error') or 'Desconocido'}"
 
         response["status_summary"] = summary
         return response
