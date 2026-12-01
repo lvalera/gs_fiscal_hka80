@@ -146,6 +146,31 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6d. Pasarela 2.0.0: interfaz nueva, instalador, sin licencia (2026-12-01)
+
+- **Sin licencia** (pedido de Leonardo para simplificar la instalación a clientes): se eliminaron
+  `security.py`, el generador y la lista de seriales. `clave_maestra.py` y los `license.key` siguen en el
+  disco (fuera de git) por si se retoma. Se borraron también `gui.py` (Tkinter) y los `.spec` viejos.
+- **Datos**: empaquetada escribe en `%ProgramData%\GrupoSystematrix\PasarelaFiscalHKA80`
+  (`configuracion.json`, `documentos_emitidos.json`, `fiscal_hka80.log`); en desarrollo, en la carpeta del proyecto.
+  `configuracion.json`: `puerto_com`, `puerto_http` (5000), `conectar_al_iniciar`, `impresora` (datos detectados).
+- **Detección** (`deteccion.py`): prueba los COM con ENQ (sin imprimir), lee S1 (serial, RIF, contadores,
+  fecha), modelo por prefijo del serial (Z7C = HKA80) y tasas con S3. Al abrir: puerto guardado; si no
+  responde, busca en todos. Avisa si el serial cambió respecto a la última conexión.
+- **Interfaz** (`gui_flet.py`, colores de marca): Inicio (impresora + "Conexión con Odoo" con la URL a
+  copiar, IP de red local primero), Reportes, Emisión manual, Configuración (puerto, puerto HTTP,
+  autoconexión, diagnóstico), Registro. Pide confirmar al cerrar (Odoo no imprime con la pasarela cerrada).
+  Una sola copia por equipo (mutex `Global\PasarelaFiscalHKA80`).
+- **Simulador**: `--simulador` (o `HKA80_SIMULADOR=1`) agrega el puerto "SIMULADOR"; fuera de ese modo
+  `abrir_impresora("SIMULADOR")` falla a propósito (una configuración vieja no puede "imprimir" en falso).
+  `HKA80_VISTA=n` abre en la sección n (solo para capturas).
+- **Compilación e instalador**: `instalador\construir.ps1` (pruebas → PyInstaller modo carpeta
+  `PasarelaFiscalHKA80.spec` → Inno Setup `instalador\pasarela.iss`) → `instalador\salida\
+  PasarelaFiscalHKA80_Setup_<ver>.exe` (~45 MB). Instala en Program Files, regla de firewall por programa
+  solo red local, inicio con Windows (opcional, marcado), cierra la pasarela al actualizar. Guía del
+  técnico: `instalador\LEEME.md`. Usar `python -m PyInstaller` (el `pyinstaller.exe` del .venv está roto).
+- **Pendiente de probar**: el instalador en un equipo real (pide UAC) y la pasarela con la impresora real.
+
 ## 6c. Reportes X/Z y reimpresión (15.0.1.2.0, 2026-12-01)
 
 Pasarela:
