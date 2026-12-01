@@ -7,12 +7,95 @@
             <field name="inherit_id" ref="account.view_move_form" />
             <field name="arch" type="xml">
                 <xpath expr="//header" position="inside">
+                    <field name="gs_fiscal_impresa" invisible="1" />
                     <button name="action_send_to_fiscal_printer"
                         string="Enviar a Impresora Fiscal"
                         type="object"
                         class="oe_highlight"
-                        attrs="{'invisible': [('state', '!=', 'posted')]}" />
+                        attrs="{'invisible': ['|', '|', ('state', '!=', 'posted'),
+                                ('move_type', 'not in', ('out_invoice', 'out_refund')),
+                                ('gs_fiscal_impresa', '=', True)]}" />
+                    <button name="action_gs_fiscal_desmarcar"
+                        string="Desmarcar impresión fiscal"
+                        type="object"
+                        groups="account.group_account_manager"
+                        confirm="¿Desmarcar la impresión fiscal? Úselo solo si el documento NO quedó emitido en la impresora (p. ej. se anuló). Al volver a enviarlo se emitirá un documento fiscal nuevo."
+                        attrs="{'invisible': [('gs_fiscal_impresa', '=', False)]}" />
                 </xpath>
+                <xpath expr="//page[@id='other_tab']" position="inside">
+                    <group string="Impresora fiscal" name="gs_fiscal"
+                        attrs="{'invisible': [('move_type', 'not in', ('out_invoice', 'out_refund'))]}">
+                        <group>
+                            <field name="gs_fiscal_impresa" />
+                            <field name="gs_fiscal_numero" />
+                            <field name="gs_fiscal_numero_confirmado"
+                                attrs="{'invisible': [('gs_fiscal_impresa', '=', False)]}" />
+                        </group>
+                        <group>
+                            <field name="gs_fiscal_serial" />
+                            <field name="gs_fiscal_fecha" />
+                            <field name="gs_fiscal_intento"
+                                attrs="{'invisible': [('gs_fiscal_intento', '=', 0)]}" />
+                        </group>
+                    </group>
+                </xpath>
+            </field>
+        </record>
+
+        <!-- Administradores de contabilidad: pueden corregir a mano el nº fiscal y el serial
+             (facturas impresas antes de que el módulo guardara el número). -->
+        <record id="view_move_form_fiscal_printer_manager" model="ir.ui.view">
+            <field name="name">account.move.form.fiscal.printer.manager</field>
+            <field name="model">account.move</field>
+            <field name="inherit_id" ref="view_move_form_inherit_fiscal_printer" />
+            <field name="groups_id" eval="[(4, ref('account.group_account_manager'))]" />
+            <field name="arch" type="xml">
+                <xpath expr="//group[@name='gs_fiscal']//field[@name='gs_fiscal_numero']" position="attributes">
+                    <attribute name="readonly">0</attribute>
+                </xpath>
+                <xpath expr="//group[@name='gs_fiscal']//field[@name='gs_fiscal_serial']" position="attributes">
+                    <attribute name="readonly">0</attribute>
+                </xpath>
+            </field>
+        </record>
+
+        <record id="view_invoice_tree_fiscal_printer" model="ir.ui.view">
+            <field name="name">account.move.tree.fiscal.printer</field>
+            <field name="model">account.move</field>
+            <field name="inherit_id" ref="account.view_invoice_tree" />
+            <field name="arch" type="xml">
+                <field name="name" position="after">
+                    <field name="gs_fiscal_numero" optional="hide" />
+                    <field name="gs_fiscal_impresa" optional="hide" />
+                </field>
+            </field>
+        </record>
+
+        <record id="view_account_invoice_filter_fiscal_printer" model="ir.ui.view">
+            <field name="name">account.move.search.fiscal.printer</field>
+            <field name="model">account.move</field>
+            <field name="inherit_id" ref="account.view_account_invoice_filter" />
+            <field name="arch" type="xml">
+                <field name="name" position="after">
+                    <field name="gs_fiscal_numero" />
+                </field>
+                <filter name="posted" position="after">
+                    <filter name="gs_fiscal_no_impresa" string="Sin imprimir en máquina fiscal"
+                        domain="[('state', '=', 'posted'), ('gs_fiscal_impresa', '=', False),
+                                 ('move_type', 'in', ('out_invoice', 'out_refund'))]" />
+                </filter>
+            </field>
+        </record>
+
+        <record id="view_tax_form_fiscal_printer" model="ir.ui.view">
+            <field name="name">account.tax.form.fiscal.printer</field>
+            <field name="model">account.tax</field>
+            <field name="inherit_id" ref="account.view_tax_form" />
+            <field name="arch" type="xml">
+                <field name="type_tax_use" position="after">
+                    <field name="gs_fiscal_tasa"
+                        attrs="{'invisible': [('type_tax_use', '!=', 'sale')]}" />
+                </field>
             </field>
         </record>
     </data>

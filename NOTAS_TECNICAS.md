@@ -37,11 +37,20 @@ cualquier path se descarta). Puerto fijo 5000 en la pasarela, escucha en `0.0.0.
 | `/invoice` | POST | `{customer_data:{name,rif}, items:[{desc,qty,price,tax_rate}]}` | 200 `{"status":"success","message":...}` | 400 JSON inválido, 500 error, 503 sin impresora |
 | `/credit_note` | POST | igual + `affected_doc:{number,date "DD-MM-AAAA",serial}` | 200 | ídem |
 
-- `tax_rate` es un **texto**: `"Exento (E)"`, `"Tasa General (G)"`, `"Tasa Reducida (R)"`, `"Tasa Adicional (A)"`.
+- `tax_rate` es un **texto**: `"Exento (E)"`, `"Tasa General (G)"`, `"Tasa Reducida (R)"`, `"Tasa Adicional (A)"`, `"Percibido (P)"`.
 - `price` = precio unitario **sin IVA** (la impresora debe estar programada "tasa excluida").
-- El éxito se detecta buscando la palabra `"correctamente"` en el mensaje devuelto por `commands.py`.
-- **No devuelve** el nº fiscal, el serial ni la fecha/hora fiscal.
 - No hay endpoints para Reporte X/Z, S1, S2, reimpresión, anulación ni nota de débito (solo en la GUI).
+
+**Desde 2026-12-01 (pasarela con `emitir_documento`, módulo 15.0.1.1.0)** — compatible con la versión anterior:
+- Petición: campo opcional `ref` (`<base>:account.move:<id>[:<intento>]`). Si esa ref ya se imprimió con
+  éxito, la pasarela **no reimprime**: devuelve el resultado guardado con `"duplicado": true`
+  (registro en `documentos_emitidos.json` junto al exe, últimos 5000).
+- Respuesta OK: `{"status":"success","message","data":{tipo, numero_fiscal, numero_confirmado, serial,
+  fecha, hora},"duplicado"}`. Error: HTTP 500 `{"status":"error","message"}`.
+- `numero_fiscal` sale de S1 tras el cierre; `numero_confirmado` = el contador subió exactamente en 1
+  respecto al S1 leído antes de abrir el documento.
+- `/status` agrega `estado`, `error` y `lista` (bool).
+- Odoo espera hasta 180 s (`FISCAL_TIMEOUT`); la pasarela espera hasta 90 s a que la impresora quede en espera tras el cierre.
 
 ## 3. Módulo Odoo `gs_fiscal_hka80` (v15.0.1.0.0, LGPL-3, depende de `account`, `web`)
 
@@ -137,7 +146,44 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6b. Cambios del 2026-12-01 (críticos)
+
+Pasarela (`commands.emitir_documento`, `communication.py`, `web_server.py`):
+- Lectura de respuesta sin esperar el timeout (1 byte; si es STX, hasta ETX+LRC, valida LRC).
+- Antes de abrir: ENQ; si hay un documento abierto lo anula (7); bloquea si falta papel / error fiscal.
+- Valida y arma todos los comandos antes de enviar nada; cualquier NAK o silencio → anula (7).
+- Textos a ASCII sin tildes (ñ→n), sin saltos, recortados (RIF/nombre 40, descripción 127).
+- Redondeo con Decimal (no truncado); rechaza negativos, cero y montos fuera de rango.
+- S1 antes/después → nº fiscal; `parse_s1` acepta separadores `\n` o ancho fijo (⚠️ formato real por
+  confirmar con la impresora: si no se reconoce, el documento queda impreso "sin número" y se loguea S1).
+- Idempotencia por `ref`; un único lock por impresora (GUI y web); Flask se arranca una sola vez.
+- Rutas junto al exe (`config.ruta`), log rotativo `fiscal_hka80.log` (tramas en DEBUG).
+- `simulador.py` (impresora simulada a nivel serial; `python simulador.py 5055` levanta la API) y
+  `tests/test_pasarela.py` (16 pruebas: `.venv\Scripts\python -m unittest discover -s tests`).
+
+Módulo 15.0.1.1.0:
+- Campos en la factura: `gs_fiscal_impresa`, `gs_fiscal_numero`, `gs_fiscal_numero_confirmado`,
+  `gs_fiscal_serial`, `gs_fiscal_fecha`, `gs_fiscal_intento`. Botón oculto si ya está impresa o no es
+  factura/NC de cliente; "Desmarcar impresión fiscal" (solo administrador de contabilidad, incrementa
+  `gs_fiscal_intento` para que la pasarela acepte la nueva ref). El admin puede editar nº y serial a mano.
+- `SELECT … FOR UPDATE NOWAIT` evita dos envíos simultáneos.
+- Moneda: `res.company.gs_fiscal_currency_id` (la migración pone VEF/VES); otra moneda → error.
+- Tasas: `account.tax.gs_fiscal_tasa` (E/G/R/A/P/"no va"); vacío → por porcentaje (0/16/8/31). Sin impuesto → exento.
+- Renglones sin producto ahora se imprimen; negativos o cantidad ≤ 0 → error claro antes de enviar.
+- NC: factura afectada = `gs_fiscal_numero` de la original, o su nombre interno si es anterior al cambio.
+  El serial sigue saliendo de la compañía (`fiscal_printer_serial`).
+- Migración: marca como impresas las facturas con el mensaje de éxito en el chatter (4.685 en la copia Inhogar2026).
+- Lista de facturas: columna opcional Nº fiscal y filtro "Sin imprimir en máquina fiscal".
+
+Pendientes de decisión: pagos/IGTF (cierre fijo `101`), cupones como descuento fiscal, diferencias de
+céntimos (precio unitario redondeado a 2 decimales × cantidad vs. subtotal de Odoo), serial de la compañía
+(`1907018689`) distinto del de la licencia (`Z7C7018689`).
+
 ## 7. Problemas detectados (para priorizar)
+
+> Estado al 2026-12-01: resueltos 1–6, 8 (con bloqueo de negativos) y 10 (validación de moneda); 7 parcial
+> (tasas por impuesto); 9 pendiente. De los técnicos: resueltos lock GUI/web, Flask duplicado, ReportXData,
+> S5, LRC, rutas relativas y `/status`. Siguen: autenticación HTTP, clave de licencia en el exe.
 
 Críticos / de negocio:
 1. **No se guarda el nº fiscal ni el serial** en la factura; la NC manda como factura afectada el nº interno

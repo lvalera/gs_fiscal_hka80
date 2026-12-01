@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Conector Impresora Fiscal HKA80",
-    "version": "15.0.1.0.0",
+    "version": "15.0.1.1.0",
     "summary": "Envía facturas desde Odoo al spooler de la impresora fiscal HKA80.",
-    "author": "Grupo Systematrix / Leonardo Valera",
+    "author": "Leonardo Valera / Grupo Systematrix",
     "category": "Accounting/Localizations",
     "depends": [
         "account",

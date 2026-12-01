@@ -1,134 +1,261 @@
 # -*- coding: utf-8 -*-
-import json
+import logging
+
+import psycopg2
 import requests
-from odoo import models, fields, api
+
+from odoo import _, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_compare
+
+_logger = logging.getLogger(__name__)
+
+# Segundos que Odoo espera a la pasarela. Debe cubrir la impresión completa: la pasarela
+# espera hasta 90 s a que la impresora termine antes de leer el número fiscal.
+FISCAL_TIMEOUT = 180
+
+# Texto que entiende la pasarela por cada tasa (ver account_tax.GS_FISCAL_TASAS).
+TASA_PASARELA = {
+    "E": "Exento (E)",
+    "G": "Tasa General (G)",
+    "R": "Tasa Reducida (R)",
+    "A": "Tasa Adicional (A)",
+    "P": "Percibido (P)",
+}
+TIPOS_FISCALES = ("out_invoice", "out_refund")
 
 
 class AccountMove(models.Model):
     _inherit = "account.move"
 
+    gs_fiscal_impresa = fields.Boolean(
+        string="Impresa en máquina fiscal", copy=False, readonly=True, tracking=True,
+        help="Marcada al imprimir el documento en la impresora fiscal. Impide imprimirlo dos veces.",
+    )
+    gs_fiscal_numero = fields.Char(
+        string="Nº fiscal", copy=False, readonly=True, tracking=True,
+        help="Número asignado por la impresora fiscal (leído con el status S1 al cerrar el documento).",
+    )
+    gs_fiscal_numero_confirmado = fields.Boolean(
+        string="Nº fiscal confirmado", copy=False, readonly=True,
+        help="La impresora aumentó su contador exactamente en uno al emitir este documento.",
+    )
+    gs_fiscal_serial = fields.Char(string="Serial máquina fiscal", copy=False, readonly=True)
+    gs_fiscal_fecha = fields.Datetime(string="Fecha de impresión fiscal", copy=False, readonly=True)
+    gs_fiscal_intento = fields.Integer(
+        string="Reimpresiones autorizadas", copy=False, readonly=True,
+        help="Veces que un administrador desmarcó el documento para volver a imprimirlo.",
+    )
+
+    # ------------------------------------------------------------------ acciones
     def action_send_to_fiscal_printer(self):
-        """
-        Prepara los datos de la factura o nota de crédito en formato JSON y los envía
-        al endpoint del spooler de la impresora fiscal.
-        """
-        self.ensure_one()  # Nos aseguramos de que solo se procese una factura a la vez
+        """Envía la factura o nota de crédito a la pasarela de la impresora fiscal."""
+        self.ensure_one()
+        self._gs_fiscal_validar_envio()
+        self._gs_fiscal_bloquear()
 
-        # --- DETERMINAR TIPO DE DOCUMENTO ---
-        if self.move_type == "out_invoice":
-            endpoint_key = "invoice"
-            payload_extra = {}
-        elif self.move_type == "out_refund":
-            endpoint_key = "credit_note"
+        tipo = "credit_note" if self.move_type == "out_refund" else "invoice"
+        url = self.env["fiscal.printer.service"]._build_endpoint_url(tipo, company=self.company_id)
+        payload = self._gs_fiscal_payload()
+        _logger.info("Enviando %s a la impresora fiscal (%s)", self.name, url)
 
-            # Validaciones para Nota de Crédito
-            if not self.reversed_entry_id:
-                # Intentar buscar por referencia si no está linkeado directamente (caso raro en Odoo estándar pero posible)
-                raise UserError(
-                    "Esta Nota de Crédito no está asociada a una factura original (campo 'reversed_entry_id' vacío). Asegúrese de crear la rectificativa desde la factura original."
-                )
+        try:
+            response = requests.post(url, json=payload, timeout=FISCAL_TIMEOUT)
+        except requests.exceptions.Timeout:
+            raise UserError(_(
+                "La impresora fiscal no terminó de responder a tiempo.\n\n"
+                "Es posible que el documento sí se haya impreso: revise el papel. "
+                "Puede volver a presionar el botón sin riesgo: la pasarela reconoce "
+                "el documento y no lo imprime dos veces."
+            ))
+        except requests.exceptions.RequestException as e:
+            raise UserError(_(
+                "No se pudo conectar con el servicio de la impresora fiscal. Verifique que "
+                "el programa esté abierto, con la impresora conectada, y que la URL sea correcta.\n\n"
+                "Error: %s"
+            ) % e)
 
-            serial = self.company_id.fiscal_printer_serial
-            if not serial:
-                raise UserError(
-                    "Configure el Serial de la Impresora Fiscal en los ajustes de la compañía para emitir Notas de Crédito."
-                )
+        try:
+            respuesta = response.json()
+        except ValueError:
+            respuesta = {}
+        mensaje = respuesta.get("message") or response.text
 
-            # Formatear fecha DD-MM-AAAA
-            inv_date = self.reversed_entry_id.invoice_date
-            date_str = inv_date.strftime("%d-%m-%Y") if inv_date else ""
+        if response.status_code != 200 or respuesta.get("status", "success") != "success":
+            raise UserError(_("La impresora fiscal no emitió el documento.\n\n%s") % mensaje)
 
-            # El número de factura afectada debe ser el número fiscal si existe, o el nombre interno
-            # Asumimos que el nombre interno (ej. INV/2023/0001) es lo que se tiene.
-            # En una implementación real, se debería guardar el número fiscal retornado por la impresora en la factura original.
-            affected_number = self.reversed_entry_id.name
-
-            payload_extra = {
-                "affected_doc": {
-                    "number": affected_number,
-                    "date": date_str,
-                    "serial": serial,
-                }
-            }
-        else:
-            raise UserError("Tipo de documento no soportado para impresión fiscal.")
-
-        # --- CONFIGURACIÓN ---
-        # Obtenemos la URL del spooler usando el servicio helper
-        spooler_url = self.env["fiscal.printer.service"]._build_endpoint_url(
-            endpoint_key
+        datos = respuesta.get("data") or {}
+        self._gs_fiscal_registrar(datos, mensaje, duplicado=respuesta.get("duplicado"))
+        doc = self._gs_fiscal_nombre_doc()
+        texto = (
+            _("%s impresa en la máquina fiscal. Nº fiscal %s.") % (doc, self.gs_fiscal_numero)
+            if self.gs_fiscal_numero
+            else _("%s impresa en la máquina fiscal (sin número fiscal leído).") % doc
         )
+        return {
+            "type": "ir.actions.client",
+            "tag": "display_notification",
+            "params": {
+                "title": _("Impresora fiscal"),
+                "message": texto,
+                "type": "success" if self.gs_fiscal_numero_confirmado else "warning",
+                "sticky": not self.gs_fiscal_numero_confirmado,
+                "next": {"type": "ir.actions.act_window_close"},
+            },
+        }
 
-        # Preparamos los datos del cliente
+    def action_gs_fiscal_desmarcar(self):
+        """Administradores: permite volver a imprimir (p. ej. si el papel se dañó y se anuló)."""
+        if not self.env.user.has_group("account.group_account_manager"):
+            raise UserError(_("Solo un administrador de contabilidad puede desmarcar la impresión fiscal."))
+        for move in self.filtered("gs_fiscal_impresa"):
+            numero = move.gs_fiscal_numero or _("sin número")
+            move.write({
+                "gs_fiscal_impresa": False,
+                "gs_fiscal_numero": False,
+                "gs_fiscal_numero_confirmado": False,
+                "gs_fiscal_serial": False,
+                "gs_fiscal_fecha": False,
+                "gs_fiscal_intento": move.gs_fiscal_intento + 1,
+            })
+            move.message_post(body=_(
+                "Impresión fiscal desmarcada por %s (antes: Nº fiscal %s). Se podrá volver a imprimir."
+            ) % (self.env.user.name, numero))
+        return True
+
+    # ------------------------------------------------------------------ ayudas
+    def _gs_fiscal_nombre_doc(self):
+        return _("Nota de Crédito") if self.move_type == "out_refund" else _("Factura")
+
+    def _gs_fiscal_ref(self):
+        """Identificador para la pasarela: una misma ref nunca se imprime dos veces."""
+        ref = "%s:account.move:%s" % (self.env.cr.dbname, self.id)
+        return "%s:%s" % (ref, self.gs_fiscal_intento) if self.gs_fiscal_intento else ref
+
+    def _gs_fiscal_validar_envio(self):
+        if self.move_type not in TIPOS_FISCALES:
+            raise UserError(_("Solo las facturas y notas de crédito de cliente se imprimen en la máquina fiscal."))
+        if self.state != "posted":
+            raise UserError(_("El documento debe estar publicado para imprimirlo en la máquina fiscal."))
+        if self.gs_fiscal_impresa:
+            raise UserError(_(
+                "Este documento ya se imprimió en la máquina fiscal (Nº fiscal %s). "
+                "No se puede imprimir dos veces."
+            ) % (self.gs_fiscal_numero or _("sin número")))
+        moneda = self.company_id.gs_fiscal_currency_id
+        if moneda and self.currency_id != moneda:
+            raise UserError(_(
+                "La impresora fiscal trabaja en %s y este documento está en %s. "
+                "Emita el documento en %s para imprimirlo."
+            ) % (moneda.name, self.currency_id.name, moneda.name))
+
+    def _gs_fiscal_bloquear(self):
+        """Evita dos envíos simultáneos del mismo documento (doble clic, dos usuarios)."""
+        try:
+            with self.env.cr.savepoint(flush=False):
+                self.env.cr.execute(
+                    "SELECT id FROM account_move WHERE id = %s FOR UPDATE NOWAIT", (self.id,)
+                )
+        except psycopg2.errors.LockNotAvailable:
+            raise UserError(_(
+                "Este documento se está enviando a la impresora fiscal en este momento. "
+                "Espere a que termine."
+            ))
+
+    def _gs_fiscal_items(self):
+        items, errores = [], []
+        for line in self.invoice_line_ids.filtered(lambda l: not l.display_type):
+            etiqueta = line.name or (line.product_id.display_name or "")
+            if float_compare(line.quantity, 0.0, precision_digits=3) <= 0:
+                errores.append(_("«%s»: la cantidad debe ser mayor que cero.") % etiqueta)
+                continue
+            if line.currency_id.compare_amounts(line.price_subtotal, 0.0) < 0:
+                errores.append(_(
+                    "«%s»: tiene monto negativo. La impresora no admite renglones negativos; "
+                    "aplique el descuento en el renglón del producto."
+                ) % etiqueta)
+                continue
+            try:
+                tasa = line._gs_fiscal_tasa()
+            except UserError as e:
+                errores.append(str(e.args[0]))
+                continue
+            items.append({
+                "desc": etiqueta,
+                "qty": line.quantity,
+                "price": line.price_subtotal / line.quantity,  # sin IVA, con el descuento del renglón
+                "tax_rate": TASA_PASARELA[tasa],
+            })
+        if errores:
+            raise UserError(_("No se puede imprimir en la máquina fiscal:\n\n- %s") % "\n- ".join(errores))
+        if not items:
+            raise UserError(_("El documento no tiene renglones para imprimir."))
+        return items
+
+    def _gs_fiscal_payload(self):
         payload = {
+            "ref": self._gs_fiscal_ref(),
             "customer_data": {
                 "name": self.partner_id.name,
-                "rif": self.partner_id.vat or "N/A",
+                "rif": self.partner_id.vat or self.partner_id.commercial_partner_id.vat or "N/A",
             },
-            "items": [],
+            "items": self._gs_fiscal_items(),
         }
-        payload.update(payload_extra)
-
-        # Recorremos las líneas de la factura para agregarlas a los items
-        for line in self.invoice_line_ids:
-            # Ignoramos líneas que no sean productos (ej. secciones o notas)
-            if not line.product_id:
-                continue
-
-            # Asumimos que el impuesto es el primero de la lista
-            tax_amount = line.tax_ids[0].amount if line.tax_ids else 0.0
-
-            # Mapeamos la tasa de impuesto al formato requerido
-            if tax_amount > 0:
-                tax_rate_str = "Tasa General (G)"
-            else:
-                tax_rate_str = "Exento (E)"
-
-            item_data = {
-                "desc": line.name,
-                "qty": line.quantity,
-                "price": line.price_subtotal / line.quantity if line.quantity else 0.0,
-                "tax_rate": tax_rate_str,
+        if self.move_type == "out_refund":
+            original = self.reversed_entry_id
+            if not original:
+                raise UserError(_(
+                    "Esta Nota de Crédito no está asociada a una factura original. "
+                    "Créela con el botón «Nota de crédito» desde la factura."
+                ))
+            serial = self.company_id.fiscal_printer_serial
+            if not serial:
+                raise UserError(_(
+                    "Configure el Serial de la Impresora Fiscal en los ajustes de la compañía "
+                    "para emitir Notas de Crédito."
+                ))
+            fecha = original.invoice_date
+            payload["affected_doc"] = {
+                # Facturas impresas antes de guardar el nº fiscal: se usa el nº interno (como antes).
+                "number": original.gs_fiscal_numero or original.name,
+                "date": fecha.strftime("%d-%m-%Y") if fecha else "",
+                "serial": serial,
             }
-            payload["items"].append(item_data)
+        return payload
 
-        # Enviamos la petición al spooler
-        try:
-            headers = {"Content-Type": "application/json"}
-            # Aumentamos el timeout a 60 segundos porque la impresión física es lenta
-            response = requests.post(
-                spooler_url, data=json.dumps(payload), headers=headers, timeout=60
-            )
+    def _gs_fiscal_registrar(self, datos, mensaje, duplicado=False):
+        numero = (datos.get("numero_fiscal") or "").strip() or False
+        self.write({
+            "gs_fiscal_impresa": True,
+            "gs_fiscal_numero": numero,
+            "gs_fiscal_numero_confirmado": bool(numero and datos.get("numero_confirmado")),
+            "gs_fiscal_serial": (datos.get("serial") or "").strip() or False,
+            "gs_fiscal_fecha": fields.Datetime.now(),
+        })
+        partes = [_("%s enviada a la impresora fiscal exitosamente.") % self._gs_fiscal_nombre_doc()]
+        if numero:
+            partes.append(_("Nº fiscal: %s") % numero)
+            if not datos.get("numero_confirmado"):
+                partes.append(_("(no confirmado: verifique contra el papel)"))
+        if duplicado:
+            partes.append(_("La pasarela ya lo había impreso; no se reimprimió."))
+        if mensaje:
+            partes.append("<br/><small>%s</small>" % mensaje)
+        self.message_post(body=" ".join(partes))
 
-            # Verificamos la respuesta del servidor
-            if response.status_code == 200:
-                # Si todo sale bien, Odoo mostrará una notificación al usuario
-                # y opcionalmente podemos registrarlo en el chatter de la factura
-                doc_type_msg = (
-                    "Nota de Crédito" if self.move_type == "out_refund" else "Factura"
-                )
-                self.message_post(
-                    body=f"{doc_type_msg} enviada a la impresora fiscal exitosamente."
-                )
-                return {
-                    "type": "ir.actions.client",
-                    "tag": "display_notification",
-                    "params": {
-                        "title": "Éxito",
-                        "message": f"La {doc_type_msg} ha sido enviada a la impresora fiscal.",
-                        "type": "success",
-                        "sticky": False,
-                    },
-                }
-            else:
-                # Si el spooler devuelve un error
-                raise UserError(
-                    f"Error al contactar la impresora fiscal. El servidor respondió: {response.status_code} - {response.text}"
-                )
 
-        except requests.exceptions.RequestException as e:
-            # Si no se puede conectar con el spooler
-            raise UserError(
-                f"No se pudo conectar con el servicio de la impresora fiscal. Verifique que el programa esté encendido y la URL sea correcta.\n\nError: {e}"
-            )
+class AccountMoveLine(models.Model):
+    _inherit = "account.move.line"
+
+    def _gs_fiscal_tasa(self):
+        """Código de tasa fiscal (E/G/R/A/P) del renglón según su impuesto."""
+        self.ensure_one()
+        impuestos = self.tax_ids.filtered(lambda t: t.gs_fiscal_tasa != "no")
+        if not impuestos:
+            return "E"
+        if len(impuestos) > 1:
+            raise UserError(_(
+                "«%s»: tiene varios impuestos (%s). Marque en el impuesto cuál no va a la impresora "
+                "(campo «Tasa en impresora fiscal»)."
+            ) % (self.name, ", ".join(impuestos.mapped("name"))))
+        return impuestos._gs_fiscal_tasa_efectiva(etiqueta=self.name)

@@ -11,6 +11,7 @@
                         <group>
                             <field name="fiscal_printer_spooler_url" />
                             <field name="fiscal_printer_serial" />
+                            <field name="gs_fiscal_currency_id" options="{'no_create': True}" />
                         </group>
                     </page>
                 </xpath>
