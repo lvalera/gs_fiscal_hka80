@@ -9,9 +9,16 @@
         "account",
         "web",
     ],
-    "data": ["views/account_move_view.xml", "views/res_company_view.xml"],
+    "data": [
+        "security/ir.model.access.csv",
+        "views/menuitems.xml",
+        "views/account_move_view.xml",
+        "views/res_company_view.xml",
+        "views/wizard_printer_status_view.xml",
+        "views/wizard_report_z_view.xml",
+    ],
     "installable": True,
-    "application": False,
+    "application": True,
     "auto_install": False,
     "license": "LGPL-3",
 }

@@ -10,6 +10,7 @@
                     <page string="Impresora Fiscal">
                         <group>
                             <field name="fiscal_printer_spooler_url" />
+                            <field name="fiscal_printer_serial" />
                         </group>
                     </page>
                 </xpath>

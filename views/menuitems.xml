@@ -1,0 +1,16 @@
+<odoo>
+    <data noupdate="1">
+        <menuitem id="gs_fiscal_hka80_menu_root" name="Fiscal HKA80" sequence="10" />
+        <menuitem id="gs_fiscal_hka80_menu_operations" name="Operaciones"
+            parent="gs_fiscal_hka80_menu_root" sequence="10" />
+        <menuitem id="gs_fiscal_hka80_menu_reports" name="Reportes"
+            parent="gs_fiscal_hka80_menu_root" sequence="20" />
+        <menuitem id="gs_fiscal_hka80_menu_configuration" name="Configuración"
+            parent="gs_fiscal_hka80_menu_root" sequence="90" />
+        <!-- Acceso rápido a Compañías mientras no tengamos ajustes propios -->
+        <menuitem id="gs_fiscal_hka80_menu_company_settings"
+            name="Ajustes de Compañía"
+            parent="gs_fiscal_hka80_menu_configuration"
+            action="base.action_res_company_form" />
+    </data>
+</odoo>
