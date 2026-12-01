@@ -169,7 +169,13 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
   PasarelaFiscalHKA80_Setup_<ver>.exe` (~45 MB). Instala en Program Files, regla de firewall por programa
   solo red local, inicio con Windows (opcional, marcado), cierra la pasarela al actualizar. Guía del
   técnico: `instalador\LEEME.md`. Usar `python -m PyInstaller` (el `pyinstaller.exe` del .venv está roto).
-- **Pendiente de probar**: el instalador en un equipo real (pide UAC) y la pasarela con la impresora real.
+- **2.0.1**: el servicio HTTP arranca siempre al abrir (aunque no haya impresora) y responde 503 con
+  "la pasarela está abierta, pero la impresora fiscal no está conectada…"; Odoo (15.0.1.2.1) muestra ese
+  mensaje y distingue la pasarela cerrada / URL errónea.
+- **Instalado y verificado en la PC de desarrollo** (2026-12-01, 2.0.0 y actualización a 2.0.1): Program
+  Files, ProgramData con permisos de usuarios, regla de firewall por programa (LocalSubnet), accesos
+  directos, entrada de desinstalación, servicio en el 5000 sin impresora. **Pendiente**: probar con la
+  impresora real (formato real de S1/S3, tiempos) y la desinstalación.
 
 ## 6c. Reportes X/Z y reimpresión (15.0.1.2.0, 2026-12-01)
 
