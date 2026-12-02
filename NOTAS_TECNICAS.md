@@ -146,6 +146,13 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6f. Caracteres especiales (pasarela 2.1.1, 2026-12-02)
+
+`commands._texto` traduce antes de quitar tildes: fracciones (½ → 1/2; pegadas a un número con espacio:
+4½ → 4 1/2), comillas y pulgadas tipográficas (” ″ « » → ", ’ ′ → '), grados y ordinales (° º → o, ª → a), guiones,
+× → x, € → EUR, ® ©, ¿ ¡ se quitan; repara mojibake de importaciones ("NÂ°1" → "N°1", "Ã±" → ñ). Antes todo
+lo no ASCII se volvía espacio ("½" → "1 2"). Pendiente en Odoo: corregir nombres de producto dañados ("NÂ°", "NÂº").
+
 ## 6e. Serial transparente (módulo 15.0.1.3.0, pasarela 2.1.0, 2026-12-01)
 
 Pedido de Leonardo: varios clientes y, en Inhogar, una impresora principal y otra de emergencia; el
