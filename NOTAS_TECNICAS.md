@@ -146,6 +146,17 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6g. ACLAS PP9-Plus e impresoras lentas (pasarela 2.2.0, 2026-12-02)
+
+Primer cliente con otra marca (MATIONE, ACLAS PP9-Plus, serial ZZP…): mismo protocolo HKA (S1 con separadores \n igual
+que HKA80, mismos precios/cantidades, tasas 16/8/31). Diferencia: es LENTA. Mientras imprime no contesta (ni al ENQ),
+el ACK del cierre (101) y de I0X llega después de 3 s (a veces con retraso, delante de la siguiente respuesta), y
+durante un reporte queda en 0x62 (+ STS2 0x42) unos 40 s. Cambios: `FiscalPrinter.es_lento` (1xx, 7, I…, R…, D → 60 s),
+cierre sin respuesta → `_esperar_cierre` + S1 (si el contador subió en 1, emitido), 0x62 → esperar (no anular),
+reporte sin ACK pero imprimiendo → aceptado, ACK atrasado descartado en consultas S/U, S3 formato PP9.
+Simulador `lento=True` reproduce el log. Pendiente: probar en el cliente; la factura MATIONE:account.move:40815 salió
+impresa (Nº 00000002) pero Odoo no la marcó (antes de 2.2.0).
+
 ## 6f. Caracteres especiales (pasarela 2.1.1, 2026-12-02)
 
 `commands._texto` traduce antes de quitar tildes: fracciones (½ → 1/2; pegadas a un número con espacio:
