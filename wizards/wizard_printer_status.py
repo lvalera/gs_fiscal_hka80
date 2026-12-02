@@ -55,6 +55,7 @@ class FiscalPrinterStatusWizard(models.TransientModel):
         # Reabrimos el wizard con los datos ya escritos
         return {
             "type": "ir.actions.act_window",
+            "name": "Estado de la impresora fiscal",
             "res_model": self._name,
             "view_mode": "form",
             "res_id": self.id,

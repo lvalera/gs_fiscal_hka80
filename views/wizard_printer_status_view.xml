@@ -1,44 +1,38 @@
-
+<?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="view_gs_fiscal_printer_status_wizard_form" model="ir.ui.view">
         <field name="name">gs.fiscal.printer.status.wizard.form</field>
         <field name="model">gs.fiscal.printer.status.wizard</field>
         <field name="arch" type="xml">
-            <form string="Consultar Estatus Impresora">
-                <sheet>
-                    <group>
-                        <field name="notes" />
-                    </group>
-                    <group string="Resultado">
-                        <field name="status_summary" />
-                        <field name="http_code" />
-                    </group>
-                    <notebook>
-                        <page string="Detalle">
-                            <group>
-                                <field name="raw_json" nolabel="1" colspan="4" />
-                            </group>
-                        </page>
-                        <page string="Error" attrs="{'invisible': [('error_msg','=',False)]}">
-                            <group>
-                                <field name="error_msg" nolabel="1" colspan="4" />
-                            </group>
-                        </page>
-                    </notebook>
-                    <footer>
-                        <button name="action_check_status"
-                            string="Consultar"
-                            type="object"
-                            class="btn-primary" />
-                        <button string="Cerrar" class="btn-secondary" special="cancel" />
-                    </footer>
-                </sheet>
+            <form string="Estado de la impresora fiscal">
+                <field name="error_msg" invisible="1" />
+                <div class="alert alert-info" role="alert"
+                    attrs="{'invisible': [('status_summary', '!=', False)]}">
+                    Consulta si la impresora fiscal conectada a la pasarela de la caja está lista para imprimir.
+                </div>
+                <group attrs="{'invisible': [('status_summary', '=', False)]}">
+                    <field name="status_summary" string="Estado" />
+                </group>
+                <!-- Detalle técnico: solo en modo desarrollador -->
+                <group string="Detalle técnico" groups="base.group_no_one"
+                    attrs="{'invisible': [('status_summary', '=', False)]}">
+                    <field name="http_code" />
+                    <field name="raw_json" />
+                    <field name="error_msg" attrs="{'invisible': [('error_msg', '=', False)]}" />
+                </group>
+                <footer>
+                    <button name="action_check_status"
+                        string="Consultar"
+                        type="object"
+                        class="btn-primary" />
+                    <button string="Cerrar" class="btn-secondary" special="cancel" />
+                </footer>
             </form>
         </field>
     </record>
 
     <record id="action_gs_fiscal_printer_status_wizard" model="ir.actions.act_window">
-        <field name="name">Consultar Estatus</field>
+        <field name="name">Estado de la impresora fiscal</field>
         <field name="res_model">gs.fiscal.printer.status.wizard</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

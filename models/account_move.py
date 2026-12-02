@@ -118,7 +118,7 @@ class AccountMove(models.Model):
                 "gs_fiscal_fecha": False,
                 "gs_fiscal_intento": move.gs_fiscal_intento + 1,
             })
-            move.message_post(body=_(
+            move._gs_fiscal_nota(_(
                 "Impresión fiscal desmarcada por %s (antes: Nº fiscal %s). Se podrá volver a imprimir."
             ) % (self.env.user.name, numero))
         return True
@@ -239,7 +239,24 @@ class AccountMove(models.Model):
             partes.append(_("La pasarela ya lo había impreso; no se reimprimió."))
         if mensaje:
             partes.append("<br/><small>%s</small>" % mensaje)
-        self.message_post(body=" ".join(partes))
+        self._gs_fiscal_nota(" ".join(partes))
+
+    def _gs_fiscal_nota(self, cuerpo):
+        """Deja constancia en el historial sin poner en riesgo el registro fiscal.
+
+        message_post falla, p. ej., si el usuario no tiene correo electrónico: ese error deshacía
+        también la marca de impresa y el Nº fiscal de un documento que YA salió en papel. Se intenta
+        con el usuario; si falla, como OdooBot; si también falla, solo queda en el log del servidor.
+        """
+        for registro in (self, self.sudo().with_user(self.env.ref("base.user_root"))):
+            try:
+                with self.env.cr.savepoint():
+                    registro.message_post(body=cuerpo)
+                return True
+            except Exception:
+                _logger.warning("No se pudo registrar en el historial de %s: %s", self.display_name, cuerpo,
+                                exc_info=True)
+        return False
 
 
 class AccountMoveLine(models.Model):

@@ -13,8 +13,8 @@
                     <group>
                         <field name="move_id" force_save="1" attrs="{'invisible': [('move_id', '=', False)]}" />
                         <field name="tipo" />
-                        <field name="desde" />
-                        <field name="hasta" />
+                        <field name="desde" options="{'format': false}" />
+                        <field name="hasta" options="{'format': false}" />
                         <field name="serial" force_save="1" attrs="{'readonly': [('move_id', '!=', False)]}" />
                     </group>
                 </group>

@@ -118,7 +118,7 @@ class FiscalPrinterService(models.AbstractModel):
                 if data.get("error") and data.get("error") != "Ningún error":
                     estado = "%s / %s" % (estado, data["error"])
                 ultima_z = data.get("ultima_z") or data.get("last_z") or "-"
-                summary = f"Estado: {estado} | Impresora: {data.get('serial') or '-'} | Última Z: {ultima_z}"
+                summary = f"{estado} · Impresora {data.get('serial') or '-'} · Último Reporte Z: {ultima_z}"
             else:
                 summary = "Respuesta no JSON legible."
         else:

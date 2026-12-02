@@ -19,7 +19,7 @@ class FiscalPrinterReprintWizard(models.TransientModel):
         default="factura",
     )
     desde = fields.Integer(string="Desde Nº fiscal", required=True)
-    hasta = fields.Integer(string="Hasta Nº fiscal", help="Vacío: solo el documento «Desde».")
+    hasta = fields.Integer(string="Hasta Nº fiscal", help="Para un rango. En 0: solo el documento «Desde».")
     move_id = fields.Many2one("account.move", string="Documento de Odoo", readonly=True)
     serial = fields.Char(
         string="Impresora (serial)",
@@ -50,7 +50,7 @@ class FiscalPrinterReprintWizard(models.TransientModel):
             self.tipo, self.desde, hasta, serial=(self.serial or "").strip() or None
         )
         if self.move_id:
-            self.move_id.message_post(body=_("Copia reimpresa en la impresora fiscal por %s. %s")
+            self.move_id._gs_fiscal_nota(_("Copia reimpresa en la impresora fiscal por %s. %s")
                                       % (self.env.user.name, mensaje))
         return {
             "type": "ir.actions.client",
