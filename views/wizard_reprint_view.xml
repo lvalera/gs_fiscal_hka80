@@ -11,10 +11,11 @@
                 </div>
                 <group>
                     <group>
-                        <field name="move_id" attrs="{'invisible': [('move_id', '=', False)]}" />
+                        <field name="move_id" force_save="1" attrs="{'invisible': [('move_id', '=', False)]}" />
                         <field name="tipo" />
                         <field name="desde" />
                         <field name="hasta" />
+                        <field name="serial" force_save="1" attrs="{'readonly': [('move_id', '!=', False)]}" />
                     </group>
                 </group>
                 <footer>

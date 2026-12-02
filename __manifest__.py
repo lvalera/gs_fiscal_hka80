@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "Conector Impresora Fiscal HKA80",
-    "version": "15.0.1.2.1",
+    "version": "15.0.1.3.0",
     "summary": "Facturas y notas de crédito en la impresora fiscal HKA80: nº fiscal, Reportes X/Z y reimpresión.",
     "author": "Leonardo Valera / Grupo Systematrix",
     "category": "Accounting/Localizations",

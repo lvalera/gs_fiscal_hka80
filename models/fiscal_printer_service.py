@@ -118,7 +118,7 @@ class FiscalPrinterService(models.AbstractModel):
                 if data.get("error") and data.get("error") != "Ningún error":
                     estado = "%s / %s" % (estado, data["error"])
                 ultima_z = data.get("ultima_z") or data.get("last_z") or "-"
-                summary = f"Estado: {estado} | Última Z: {ultima_z}"
+                summary = f"Estado: {estado} | Impresora: {data.get('serial') or '-'} | Última Z: {ultima_z}"
             else:
                 summary = "Respuesta no JSON legible."
         else:
@@ -168,9 +168,15 @@ class FiscalPrinterService(models.AbstractModel):
         return self._post_operacion("report", payload, company=company)
 
     @api.model
-    def reprint(self, tipo, desde, hasta=None, company=None):
-        """Copia de documentos desde la memoria de auditoría (tipo: factura | nota_credito)."""
+    def reprint(self, tipo, desde, hasta=None, serial=None, company=None):
+        """Copia de documentos desde la memoria de auditoría (tipo: factura | nota_credito).
+
+        serial: impresora que emitió el documento; la pasarela rechaza la copia si la conectada es otra
+        (cada impresora tiene su propia numeración).
+        """
         payload = {"tipo": tipo, "desde": desde}
         if hasta:
             payload["hasta"] = hasta
+        if serial:
+            payload["serial"] = serial
         return self._post_operacion("reprint", payload, company=company)

@@ -208,12 +208,10 @@ class AccountMove(models.Model):
                     "Esta Nota de Crédito no está asociada a una factura original. "
                     "Créela con el botón «Nota de crédito» desde la factura."
                 ))
-            serial = self.company_id.fiscal_printer_serial
-            if not serial:
-                raise UserError(_(
-                    "Configure el Serial de la Impresora Fiscal en los ajustes de la compañía "
-                    "para emitir Notas de Crédito."
-                ))
+            # Serial de la máquina que emitió la factura original (cada factura guarda el suyo).
+            # Facturas impresas antes de guardarlo: el serial de la compañía si está configurado;
+            # si no, va vacío y la pasarela usa el de la impresora conectada.
+            serial = original.gs_fiscal_serial or self.company_id.fiscal_printer_serial or ""
             fecha = original.invoice_date
             payload["affected_doc"] = {
                 # Facturas impresas antes de guardar el nº fiscal: se usa el nº interno (como antes).

@@ -146,6 +146,21 @@ Si se pierde ese archivo, las licencias entregadas dejan de validar: guardar cop
 - Hay facturas enviadas **dos veces** (en los últimos 200 envíos: INV/2026/17178, INV/2026/17135, INV/2026/16999).
   Nada impide reenviar.
 
+## 6e. Serial transparente (módulo 15.0.1.3.0, pasarela 2.1.0, 2026-12-01)
+
+Pedido de Leonardo: varios clientes y, en Inhogar, una impresora principal y otra de emergencia; el
+usuario no debe tener que manejar seriales.
+- Cada factura/NC guarda `gs_fiscal_serial` (lo devuelve la pasarela; si S1 no se interpreta, se usa
+  `commands.serial_conectado`, la lectura por patrón que ya funcionaba con la licencia).
+- NC: `iI*` = serial de la factura original → si no tiene (impresa antes), `res.company.fiscal_printer_serial`
+  ("Serial para facturas antiguas (opcional)") → si está vacío, la pasarela pone el de la impresora conectada.
+- Reimpresión: Odoo envía el serial de la factura; la pasarela rechaza la copia si la conectada es otra
+  ("Conecte la impresora X"), porque cada máquina tiene su propia numeración (RF 1326 en otra impresora
+  sería otro documento). El asistente manual tiene el serial opcional (vacío = sin verificar).
+- `/status` devuelve `serial`; "Consultar Estatus" muestra "Impresora: Z7C…".
+- No contempla dos impresoras trabajando a la vez en cajas distintas (la URL es una por compañía); para eso
+  haría falta URL por diario o por caja.
+
 ## 6d. Pasarela 2.0.0: interfaz nueva, instalador, sin licencia (2026-12-01)
 
 - **Sin licencia** (pedido de Leonardo para simplificar la instalación a clientes): se eliminaron

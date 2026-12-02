@@ -11,8 +11,10 @@ class ResCompany(models.Model):
     )
 
     fiscal_printer_serial = fields.Char(
-        string="Serial de la Impresora Fiscal",
-        help="El serial de la impresora fiscal (ej. Z1A1234567). Requerido para Notas de Crédito.",
+        string="Serial para facturas antiguas (opcional)",
+        help="Normalmente vacío: cada factura guarda el serial de la impresora que la emitió y la nota de "
+        "crédito usa ese. Solo se usa para notas de crédito de facturas impresas antes de que Odoo guardara "
+        "el serial; si está vacío, se usa el de la impresora conectada a la pasarela.",
     )
 
     gs_fiscal_currency_id = fields.Many2one(

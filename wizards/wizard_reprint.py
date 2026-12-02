@@ -21,6 +21,11 @@ class FiscalPrinterReprintWizard(models.TransientModel):
     desde = fields.Integer(string="Desde Nº fiscal", required=True)
     hasta = fields.Integer(string="Hasta Nº fiscal", help="Vacío: solo el documento «Desde».")
     move_id = fields.Many2one("account.move", string="Documento de Odoo", readonly=True)
+    serial = fields.Char(
+        string="Impresora (serial)",
+        help="Impresora que emitió el documento. Si se indica y la conectada a la pasarela es otra, la "
+        "copia se rechaza: cada impresora tiene su propia numeración. Vacío: no se verifica.",
+    )
 
     @api.model
     def default_get(self, fields_list):
@@ -31,6 +36,7 @@ class FiscalPrinterReprintWizard(models.TransientModel):
             vals["tipo"] = "nota_credito" if move.move_type == "out_refund" else "factura"
             if move.gs_fiscal_numero and move.gs_fiscal_numero.strip().isdigit():
                 vals["desde"] = int(move.gs_fiscal_numero)
+            vals["serial"] = move.gs_fiscal_serial or False
         return vals
 
     def action_reprint(self):
@@ -40,7 +46,9 @@ class FiscalPrinterReprintWizard(models.TransientModel):
         hasta = self.hasta or self.desde
         if hasta < self.desde:
             raise UserError(_("«Hasta» no puede ser menor que «Desde»."))
-        mensaje, _datos = self.env["fiscal.printer.service"].reprint(self.tipo, self.desde, hasta)
+        mensaje, _datos = self.env["fiscal.printer.service"].reprint(
+            self.tipo, self.desde, hasta, serial=(self.serial or "").strip() or None
+        )
         if self.move_id:
             self.move_id.message_post(body=_("Copia reimpresa en la impresora fiscal por %s. %s")
                                       % (self.env.user.name, mensaje))
